@@ -2665,3 +2665,191 @@ loadMonitorConfig();
 refreshState();
 setInterval(refreshState, 500);
 setInterval(refreshDirectSnapshots, 1000);
+
+// ---------------------------------------------------------------------------
+// YouTube -> vMix por SRT
+// ---------------------------------------------------------------------------
+const YOUTUBE_INPUT_STORAGE_KEY = "youtubeSrtInputNumber";
+const YOUTUBE_URL_STORAGE_KEY = "youtubeLastUrl";
+
+const yt = {
+  url: document.querySelector("#youtubeUrl"),
+  send: document.querySelector("#youtubeSend"),
+  stop: document.querySelector("#youtubeStop"),
+  now: document.querySelector("#youtubeNow"),
+  title: document.querySelector("#youtubeTitle"),
+  status: document.querySelector("#youtubeStatus"),
+  input: document.querySelector("#youtubeInput"),
+  preview: document.querySelector("#youtubePreview"),
+  air: document.querySelector("#youtubeAir"),
+  target: document.querySelector("#youtubeTarget"),
+  help: document.querySelector("#youtubeHelp")
+};
+
+function formatYoutubeElapsed(seconds) {
+  const total = Math.max(0, Number(seconds) || 0);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mmss = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return h ? `${h}:${mmss}` : mmss;
+}
+
+function youtubeInputNumber() {
+  const saved = (yt.input?.value || "").trim();
+
+  if (saved) {
+    return saved;
+  }
+
+  // Si no lo cargaron, buscamos un input SRT en vMix.
+  const srtInput = (state.inputs || []).find((input) => /srt/i.test(input.type || "") || /srt|youtube/i.test(input.title || ""));
+  return srtInput?.number || "";
+}
+
+function renderYoutubeState(data) {
+  if (!yt.now || !data) {
+    return;
+  }
+
+  const busy = data.status === "resolving" || data.status === "playing";
+  yt.now.dataset.status = data.status;
+  yt.stop.disabled = !busy;
+  yt.send.textContent = busy ? "Cambiar video" : "Mandar a vMix";
+
+  if (data.status === "playing") {
+    yt.title.textContent = `${data.isLive ? "EN VIVO · " : ""}${data.title || "YouTube"}`;
+    yt.status.textContent = `${data.message} ${formatYoutubeElapsed(data.elapsed)}`;
+  } else if (data.status === "resolving") {
+    yt.title.textContent = "Buscando video...";
+    yt.status.textContent = data.message;
+  } else {
+    yt.title.textContent = data.title || (data.status === "error" ? "Error" : "Sin video");
+    yt.status.textContent = data.message;
+  }
+
+  if (data.srt) {
+    yt.target.textContent = `SRT ${data.srt.host}:${data.srt.port}`;
+  }
+
+  const warnings = [];
+
+  if (!data.ytdlpFound) {
+    warnings.push("Falta yt-dlp.exe: ejecuta INSTALAR-YT-DLP.cmd en la carpeta del panel.");
+  }
+
+  if (data.srtSupported === false) {
+    warnings.push("El ffmpeg del panel no tiene SRT: hay que reemplazar tools\\ffmpeg por un build full.");
+  }
+
+  yt.help.textContent = warnings.length
+    ? warnings.join(" ")
+    : `En vMix: Add Input > Stream/SRT > SRT, tipo Listener, puerto ${data.srt?.port || ""}, latencia ${data.srt?.latencyMs || ""} ms. Despues pone ese numero de input arriba.`;
+}
+
+async function refreshYoutubeState() {
+  try {
+    const response = await fetch("/youtube/status", { cache: "no-store" });
+    if (response.ok) {
+      renderYoutubeState(await response.json());
+    }
+  } catch (error) {
+    // El panel puede estar reiniciando: no hacemos nada.
+  }
+}
+
+async function postYoutube(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {})
+  });
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.error || `HTTP ${response.status}`);
+  }
+
+  return data;
+}
+
+async function sendYoutubeToVmix() {
+  const url = (yt.url.value || "").trim();
+
+  if (!url) {
+    yt.status.textContent = "Pega un link de YouTube.";
+    yt.url.focus();
+    return;
+  }
+
+  yt.send.disabled = true;
+
+  try {
+    localStorage.setItem(YOUTUBE_URL_STORAGE_KEY, url);
+    renderYoutubeState(await postYoutube("/youtube/start", { url }));
+    setLog("YouTube: buscando video para mandar por SRT.");
+  } catch (error) {
+    yt.now.dataset.status = "error";
+    yt.status.textContent = error.message;
+    setLog(error.message);
+  } finally {
+    yt.send.disabled = false;
+    setTimeout(refreshYoutubeState, 800);
+  }
+}
+
+async function stopYoutubeToVmix() {
+  yt.stop.disabled = true;
+
+  try {
+    renderYoutubeState(await postYoutube("/youtube/stop"));
+    setLog("YouTube detenido.");
+  } catch (error) {
+    yt.status.textContent = error.message;
+  }
+}
+
+async function youtubeToVmixBus(functionName) {
+  const inputNumber = youtubeInputNumber();
+
+  if (!inputNumber) {
+    yt.status.textContent = "Carga el numero del input SRT de vMix.";
+    yt.input.focus();
+    return;
+  }
+
+  try {
+    await callVmix({ Function: functionName, Input: inputNumber });
+    setLog(`YouTube input ${inputNumber}: ${functionName === "PreviewInput" ? "a Preview" : "al aire"}.`);
+    await refreshState();
+  } catch (error) {
+    yt.status.textContent = error.message;
+    setLog(error.message);
+  }
+}
+
+if (yt.now) {
+  try {
+    yt.input.value = localStorage.getItem(YOUTUBE_INPUT_STORAGE_KEY) || "";
+    yt.url.value = localStorage.getItem(YOUTUBE_URL_STORAGE_KEY) || "";
+  } catch (error) {}
+
+  yt.send.addEventListener("click", sendYoutubeToVmix);
+  yt.stop.addEventListener("click", stopYoutubeToVmix);
+  yt.preview.addEventListener("click", () => youtubeToVmixBus("PreviewInput"));
+  yt.air.addEventListener("click", () => youtubeToVmixBus("CutDirect"));
+  yt.url.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      sendYoutubeToVmix();
+    }
+  });
+  yt.input.addEventListener("change", () => {
+    try {
+      localStorage.setItem(YOUTUBE_INPUT_STORAGE_KEY, yt.input.value.trim());
+    } catch (error) {}
+  });
+
+  refreshYoutubeState();
+  setInterval(refreshYoutubeState, 2000);
+}

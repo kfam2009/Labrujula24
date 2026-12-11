@@ -58,6 +58,7 @@
         <button type="button" class="tab-button" data-tab="multiview">Multiview</button>
         <button type="button" class="tab-button" data-tab="reset">Reset</button>
         <button type="button" class="tab-button" data-tab="amo-viajar">Amo Viajar</button>
+        <button type="button" class="tab-button" data-tab="youtube">YouTube</button>
         <button type="button" class="tab-button" data-tab="publicidades">Publicidades</button>
       </nav>
 
@@ -230,6 +231,37 @@
             <button type="button" class="amo-viajar-play" id="amoViajarPlay" disabled>Play al aire</button>
             <button type="button" class="amo-viajar-remove" id="amoViajarRemove" disabled>Borrar de vMix</button>
           </div>
+        </section>
+
+        <section class="control-section youtube-panel" data-tab-panel="youtube" aria-label="YouTube a vMix" hidden>
+          <div class="section-title">
+            <h2>YouTube</h2>
+            <span class="multiview-target" id="youtubeTarget">SRT a vMix</span>
+          </div>
+          <div class="youtube-load">
+            <label class="youtube-field" for="youtubeUrl">
+              <span>Link de YouTube</span>
+              <input id="youtubeUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://www.youtube.com/watch?v=...">
+            </label>
+            <button type="button" class="youtube-send" id="youtubeSend">Mandar a vMix</button>
+            <button type="button" class="youtube-stop" id="youtubeStop" disabled>Parar</button>
+          </div>
+          <div class="youtube-now" id="youtubeNow">
+            <span class="youtube-dot" id="youtubeDot"></span>
+            <div>
+              <strong id="youtubeTitle">Sin video</strong>
+              <p class="youtube-status" id="youtubeStatus">Pega un link de YouTube.</p>
+            </div>
+          </div>
+          <div class="youtube-vmix">
+            <label class="youtube-field youtube-input-field" for="youtubeInput">
+              <span>Input SRT en vMix</span>
+              <input id="youtubeInput" type="number" min="1" step="1" placeholder="Nro">
+            </label>
+            <button type="button" class="youtube-preview" id="youtubePreview">A Preview</button>
+            <button type="button" class="youtube-air" id="youtubeAir">Al aire</button>
+          </div>
+          <p class="youtube-help" id="youtubeHelp"></p>
         </section>
 
         <section class="control-section sponsor-panel" data-tab-panel="publicidades" aria-label="Publicidades" hidden>
