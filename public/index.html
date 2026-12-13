@@ -237,27 +237,19 @@
             <h2>Publicidades</h2>
             <span class="multiview-target">Overlay 4</span>
           </div>
-          <div class="pub-upload">
-            <label class="pub-field" for="pubFile">
-              <span>PNG de la publicidad</span>
-              <input id="pubFile" type="file" accept="image/png,.png">
-            </label>
-            <label class="pub-field" for="pubName">
-              <span>Nombre</span>
-              <input id="pubName" type="text" maxlength="60" autocomplete="off" placeholder="Ej: Corcel Fiat">
-            </label>
-            <button type="button" class="pub-send" id="pubSend" disabled>Cargar en vMix</button>
-          </div>
-          <p class="pub-status" id="pubStatus">Elegi un PNG: se agrega en vMix ya ubicado en la banda de publicidades (Overlay 4).</p>
-          <div class="pub-loaded" id="pubLoadedWrap" hidden>
-            <h3 class="pub-subtitle">Cargadas desde el panel</h3>
-            <div class="pub-grid" id="pubGrid"></div>
-          </div>
           <div class="sponsor-layout">
             <button type="button" class="sponsor-button off-button" data-utc-overlay-off="4">
               OFF Publicidades
             </button>
           </div>
+          <label class="pub-drop" id="pubDrop" for="pubFile">
+            <input id="pubFile" type="file" accept="image/png,.png" multiple hidden>
+            <strong>+ Agregar publicidades</strong>
+            <span>Arrastra aca los PNG (uno o varios) o toca para elegirlos. Se cargan solas en vMix, ya ubicadas.</span>
+          </label>
+          <p class="pub-status" id="pubStatus" hidden></p>
+          <div class="pub-grid" id="pubGrid"></div>
+          <h3 class="pub-subtitle">Publicidades fijas</h3>
           <div class="sponsor-grid" id="utcOverlayGrid"></div>
         </section>
       </div>

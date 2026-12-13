@@ -24,8 +24,8 @@ Play al aire reinicia el video, lo corta a Program y comienza la reproduccion.
 Borrar de vMix elimina el input y la copia guardada en amo-viajar-media. No elimina el MP4 original de la PC del operador.
 
 PUBLICIDADES DESDE PNG (pestaña Publicidades)
-- Elegir el PNG, ponerle nombre y apretar "Cargar en vMix".
-- Se agrega en vMix como "PUB - <nombre>", ya ubicado en la banda (Zoom 0.72675, Pan X -0.28, Pan Y -0.728).
+- "+ Agregar publicidades": arrastrar uno o varios PNG (o tocar y elegirlos). Se cargan todos solos.
+- Cada una queda en vMix como "PUB - <nombre del archivo>", ya ubicada en la banda (Zoom 0.72675, Pan X -0.28, Pan Y -0.728).
+- Tocar la tarjeta la pone AL AIRE en Overlay 4; tocarla de nuevo la saca. La X la borra de vMix y del panel.
 - Los archivos quedan en la carpeta publicidades-cargadas del panel.
-- "Al aire" la pone en Overlay 4, "Ubicar" la vuelve a acomodar, "Borrar" la saca de vMix y borra el archivo.
 - Despues de cargar o borrar, guardar el proyecto de vMix.

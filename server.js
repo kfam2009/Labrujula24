@@ -698,12 +698,14 @@ async function uploadPub(req, res) {
       throw new Error("Escribi un nombre para la publicidad.");
     }
 
-    const title = `${PUB_TITLE_PREFIX}${name}`;
-    const finalPath = pubFilePathForTitle(title);
+    const xml = await getVmixXml();
+    let title = `${PUB_TITLE_PREFIX}${name}`;
 
-    if (pubTitleExists(await getVmixXml(), title)) {
-      throw new Error(`Ya existe "${title}" en vMix. Usa otro nombre o borra la anterior.`);
+    for (let suffix = 2; pubTitleExists(xml, title) || fs.existsSync(pubFilePathForTitle(title)); suffix += 1) {
+      title = `${PUB_TITLE_PREFIX}${name} (${suffix})`;
     }
+
+    const finalPath = pubFilePathForTitle(title);
 
     await fs.promises.mkdir(PUB_MEDIA_DIR, { recursive: true });
     temporaryPath = `${finalPath}.part`;
