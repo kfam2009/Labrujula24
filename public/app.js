@@ -963,6 +963,8 @@ function renderUtcOverlays() {
     button.textContent = title;
     els.utcOverlayGrid.appendChild(button);
   });
+
+  renderPubGrid();
 }
 
 function renderResetButtons() {
@@ -2658,3 +2660,239 @@ loadMonitorConfig();
 refreshState();
 setInterval(refreshState, 500);
 setInterval(refreshDirectSnapshots, 1000);
+
+// ---------------------------------------------------------------------------
+// Publicidades cargadas desde el panel (PNG -> vMix, Overlay 4)
+// ---------------------------------------------------------------------------
+const PUB_PREFIX = "PUB - ";
+const PUB_SLOT = "4";
+let pubGridSignature = "";
+let pubBusy = false;
+
+const pub = {
+  file: document.querySelector("#pubFile"),
+  name: document.querySelector("#pubName"),
+  send: document.querySelector("#pubSend"),
+  status: document.querySelector("#pubStatus"),
+  wrap: document.querySelector("#pubLoadedWrap"),
+  grid: document.querySelector("#pubGrid")
+};
+
+function pubInputs() {
+  return (state.inputs || [])
+    .filter((input) => (input.title || "").toUpperCase().startsWith(PUB_PREFIX.toUpperCase()))
+    .sort((a, b) => a.title.localeCompare(b.title, "es"));
+}
+
+function pubDisplayName(title) {
+  return title.slice(PUB_PREFIX.length);
+}
+
+function setPubStatus(text, isError = false) {
+  if (!pub.status) {
+    return;
+  }
+
+  pub.status.textContent = text;
+  pub.status.classList.toggle("is-error", isError);
+}
+
+function renderPubGrid() {
+  if (!pub.grid) {
+    return;
+  }
+
+  const items = pubInputs();
+  const signature = items.map((input) => `${input.key}|${input.number}|${input.title}`).join(";");
+
+  if (signature !== pubGridSignature) {
+    pubGridSignature = signature;
+    pub.grid.innerHTML = "";
+
+    items.forEach((input) => {
+      const card = document.createElement("div");
+      const image = document.createElement("img");
+      const name = document.createElement("div");
+      const actions = document.createElement("div");
+      const on = document.createElement("button");
+      const fix = document.createElement("button");
+      const remove = document.createElement("button");
+
+      card.className = "pub-card";
+      card.dataset.pubKey = input.key;
+
+      image.alt = input.title;
+      image.loading = "lazy";
+      image.src = `/publicidades/image?title=${encodeURIComponent(input.title)}`;
+
+      name.className = "pub-card-name";
+      name.textContent = `${pubDisplayName(input.title)} · input ${input.number}`;
+      name.title = input.title;
+
+      actions.className = "pub-card-actions";
+
+      on.type = "button";
+      on.className = "pub-on";
+      on.dataset.pubOn = input.key;
+      on.textContent = "Al aire";
+
+      fix.type = "button";
+      fix.className = "pub-fix";
+      fix.dataset.pubFix = input.key;
+      fix.title = "Volver a ubicarla en la banda de publicidades";
+      fix.textContent = "Ubicar";
+
+      remove.type = "button";
+      remove.className = "pub-remove";
+      remove.dataset.pubRemove = input.key;
+      remove.textContent = "Borrar";
+
+      actions.append(on, fix, remove);
+      card.append(image, name, actions);
+      pub.grid.appendChild(card);
+    });
+  }
+
+  if (pub.wrap) {
+    pub.wrap.hidden = items.length === 0;
+  }
+
+  const onAirNumber = state.overlays?.[PUB_SLOT] || "";
+  pub.grid.querySelectorAll("[data-pub-key]").forEach((card) => {
+    const input = items.find((item) => item.key === card.dataset.pubKey);
+    card.classList.toggle("is-on", Boolean(input && input.number === onAirNumber));
+  });
+}
+
+function updatePubSendState() {
+  const file = pub.file?.files?.[0];
+  const isPng = Boolean(file && /\.png$/i.test(file.name));
+  pub.send.disabled = pubBusy || !isPng || !pub.name.value.trim();
+}
+
+async function uploadPubFile() {
+  const file = pub.file.files?.[0];
+  const name = pub.name.value.trim();
+
+  if (!file || !name) {
+    return;
+  }
+
+  pubBusy = true;
+  updatePubSendState();
+  pub.file.disabled = true;
+  setPubStatus(`Cargando ${name} en vMix...`);
+
+  try {
+    const response = await fetch("/publicidades/upload", {
+      method: "POST",
+      headers: {
+        "Content-Type": "image/png",
+        "X-File-Name": encodeURIComponent(file.name),
+        "X-Pub-Name": encodeURIComponent(name)
+      },
+      body: file
+    });
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(result.error || `HTTP ${response.status}`);
+    }
+
+    setPubStatus(result.positioned
+      ? `${result.title} cargada en vMix (input ${result.number}) y ubicada en la banda.`
+      : `${result.title} cargada (input ${result.number}), pero no pude confirmar la posicion: proba "Ubicar".`, !result.positioned);
+    setLog(`Publicidad cargada: ${result.title}`);
+    pub.file.value = "";
+    pub.name.value = "";
+    await refreshState();
+  } catch (error) {
+    setPubStatus(error.message, true);
+    setLog(error.message);
+  } finally {
+    pubBusy = false;
+    pub.file.disabled = false;
+    updatePubSendState();
+  }
+}
+
+function pubInputByKey(key) {
+  return (state.inputs || []).find((input) => input.key === key);
+}
+
+if (pub.grid) {
+  pub.file.addEventListener("change", () => {
+    const file = pub.file.files?.[0];
+
+    if (file && !/\.png$/i.test(file.name)) {
+      setPubStatus("Tiene que ser un archivo PNG.", true);
+    } else if (file) {
+      if (!pub.name.value.trim()) {
+        pub.name.value = file.name.replace(/\.png$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 60);
+      }
+      setPubStatus(`${file.name} listo. Revisa el nombre y apreta "Cargar en vMix".`);
+    }
+
+    updatePubSendState();
+  });
+  pub.name.addEventListener("input", updatePubSendState);
+  pub.name.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !pub.send.disabled) {
+      event.preventDefault();
+      uploadPubFile();
+    }
+  });
+  pub.send.addEventListener("click", uploadPubFile);
+
+  pub.grid.addEventListener("click", async (event) => {
+    const button = event.target.closest("button");
+
+    if (!button) {
+      return;
+    }
+
+    const key = button.dataset.pubOn || button.dataset.pubFix || button.dataset.pubRemove;
+    const input = pubInputByKey(key);
+
+    if (!input) {
+      return;
+    }
+
+    button.disabled = true;
+
+    try {
+      if (button.dataset.pubOn) {
+        await runUtcOverlay(input.number, PUB_SLOT);
+      } else if (button.dataset.pubFix) {
+        const response = await fetch(`/publicidades/adjust?key=${encodeURIComponent(key)}`, { method: "POST" });
+        const result = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(result.error || `HTTP ${response.status}`);
+        }
+
+        setPubStatus(result.positioned ? `${input.title} ubicada en la banda.` : `No pude confirmar la posicion de ${input.title}.`, !result.positioned);
+      } else if (button.dataset.pubRemove) {
+        if (!window.confirm(`Borrar "${pubDisplayName(input.title)}" de vMix y del panel?`)) {
+          return;
+        }
+
+        const response = await fetch(`/publicidades/remove?key=${encodeURIComponent(key)}`, { method: "POST" });
+        const result = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(result.error || `HTTP ${response.status}`);
+        }
+
+        setPubStatus(`${input.title} borrada de vMix.`);
+        setLog(`Publicidad borrada: ${input.title}`);
+        await refreshState();
+      }
+    } catch (error) {
+      setPubStatus(error.message, true);
+      setLog(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}

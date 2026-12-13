@@ -9,3 +9,5 @@ node_modules/
 *.rar
 *.log
 *.lnk
+# Publicidades subidas desde el panel (se guardan en cada PC)
+publicidades-cargadas/

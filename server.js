@@ -557,7 +557,272 @@ function getSharedMonitorStream(monitorName, device) {
   return stream;
 }
 
+// ---------------------------------------------------------------------------
+// Publicidades cargables: PNG -> input Image en vMix con la posicion de la
+// banda de publicidades (overlay 4). Titulo en vMix: "PUB - <nombre>".
+// ---------------------------------------------------------------------------
+const PUB_MEDIA_DIR = path.join(__dirname, "publicidades-cargadas");
+const PUB_TITLE_PREFIX = "PUB - ";
+const MAX_PUB_FILE_SIZE = 40 * 1024 * 1024;
+const PUB_POSITION = {
+  zoom: Number(process.env.PUB_ZOOM || 0.72675),
+  panX: Number(process.env.PUB_PAN_X || -0.28),
+  panY: Number(process.env.PUB_PAN_Y || -0.728)
+};
+
+function jsonReply(res, statusCode, data) {
+  send(res, statusCode, JSON.stringify(data), "application/json; charset=utf-8");
+}
+
+function cleanPubName(rawName) {
+  let decoded = String(rawName || "");
+
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // dejamos el texto como vino
+  }
+
+  return decoded
+    .replace(/\.png$/i, "")
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+}
+
+function pubFilePathForTitle(title) {
+  const name = cleanPubName(String(title || "").replace(/^PUB - /i, ""));
+  const filePath = path.join(PUB_MEDIA_DIR, `${PUB_TITLE_PREFIX}${name}.png`);
+
+  if (!name || !filePath.startsWith(`${PUB_MEDIA_DIR}${path.sep}`)) {
+    throw new Error("Nombre de publicidad invalido.");
+  }
+
+  return filePath;
+}
+
+function findVmixInputTag(xml, predicate) {
+  const tags = xml.match(/<input\b[^>]*>[\s\S]*?<\/input>|<input\b[^>]*\/>/gi) || [];
+  return tags.find((tag) => predicate(tag)) || "";
+}
+
+function pubTitleExists(xml, title) {
+  const target = title.toLowerCase();
+  return Boolean(findVmixInputTag(xml, (tag) => xmlAttribute(tag, "title").toLowerCase() === target));
+}
+
+async function waitForPubInput(fileTitle) {
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const xml = await getVmixXml();
+    const tag = findVmixInputTag(xml, (item) => {
+      const title = xmlAttribute(item, "title").toLowerCase();
+      return title === fileTitle.toLowerCase() || title === path.parse(fileTitle).name.toLowerCase();
+    });
+
+    if (tag) {
+      return { key: xmlAttribute(tag, "key"), number: xmlAttribute(tag, "number") };
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+
+  throw new Error("vMix agrego la imagen pero no pude identificar el nuevo input.");
+}
+
+function formatApiNumber(value, decimalComma) {
+  const text = String(value);
+  return decimalComma ? text.replace(".", ",") : text;
+}
+
+async function applyPubPosition(key, decimalComma = false) {
+  const input = encodeURIComponent(key);
+  await callVmixApi(`/api/?Function=SetZoom&Input=${input}&Value=${encodeURIComponent(formatApiNumber(PUB_POSITION.zoom, decimalComma))}`);
+  await callVmixApi(`/api/?Function=SetPanX&Input=${input}&Value=${encodeURIComponent(formatApiNumber(PUB_POSITION.panX, decimalComma))}`);
+  await callVmixApi(`/api/?Function=SetPanY&Input=${input}&Value=${encodeURIComponent(formatApiNumber(PUB_POSITION.panY, decimalComma))}`);
+}
+
+async function pubPositionIsCorrect(key) {
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const xml = await getVmixXml();
+  const tag = findVmixInputTag(xml, (item) => xmlAttribute(item, "key") === key);
+  const position = tag.match(/<position\b[^>]*>/i)?.[0] || "";
+  const zoom = Number(xmlAttribute(position, "zoomX"));
+  const panX = Number(xmlAttribute(position, "panX"));
+  const panY = Number(xmlAttribute(position, "panY"));
+
+  return Math.abs(zoom - PUB_POSITION.zoom) < 0.001
+    && Math.abs(panX - PUB_POSITION.panX) < 0.001
+    && Math.abs(panY - PUB_POSITION.panY) < 0.001;
+}
+
+async function addPubInput(filePath, title) {
+  const fileTitle = path.basename(filePath);
+  await callVmixApi(`/api/?Function=AddInput&Value=${encodeURIComponent(`Image|${filePath}`)}`);
+  const input = await waitForPubInput(fileTitle);
+
+  await callVmixApi(`/api/?Function=SetInputName&Input=${encodeURIComponent(input.key)}&Value=${encodeURIComponent(title)}`);
+  await applyPubPosition(input.key, false);
+
+  let positioned = await pubPositionIsCorrect(input.key);
+
+  if (!positioned) {
+    // Por si vMix interpreta los decimales con coma (Windows en espanol).
+    await applyPubPosition(input.key, true);
+    positioned = await pubPositionIsCorrect(input.key);
+  }
+
+  return { ...input, positioned };
+}
+
+async function uploadPub(req, res) {
+  if (IS_REMOTE_VMIX) {
+    jsonReply(res, 409, { error: "La carga debe hacerse desde el panel instalado en la misma PC de vMix." });
+    return;
+  }
+
+  const contentLength = Number(req.headers["content-length"] || 0);
+
+  if (!contentLength || contentLength > MAX_PUB_FILE_SIZE) {
+    jsonReply(res, 413, { error: "El PNG esta vacio o supera 40 MB." });
+    req.resume();
+    return;
+  }
+
+  let temporaryPath;
+
+  try {
+    const name = cleanPubName(req.headers["x-pub-name"] || req.headers["x-file-name"]);
+
+    if (!name) {
+      throw new Error("Escribi un nombre para la publicidad.");
+    }
+
+    const title = `${PUB_TITLE_PREFIX}${name}`;
+    const finalPath = pubFilePathForTitle(title);
+
+    if (pubTitleExists(await getVmixXml(), title)) {
+      throw new Error(`Ya existe "${title}" en vMix. Usa otro nombre o borra la anterior.`);
+    }
+
+    await fs.promises.mkdir(PUB_MEDIA_DIR, { recursive: true });
+    temporaryPath = `${finalPath}.part`;
+    const output = fs.createWriteStream(temporaryPath);
+    let header = Buffer.alloc(0);
+    let received = 0;
+
+    await new Promise((resolve, reject) => {
+      req.on("data", (chunk) => {
+        received += chunk.length;
+
+        if (header.length < 8) {
+          header = Buffer.concat([header, chunk]).subarray(0, 8);
+        }
+
+        if (received > MAX_PUB_FILE_SIZE) {
+          reject(new Error("El PNG supera 40 MB."));
+          req.destroy();
+        }
+      });
+      req.on("aborted", () => reject(new Error("La carga fue cancelada.")));
+      req.on("error", reject);
+      output.on("error", reject);
+      output.on("finish", resolve);
+      req.pipe(output);
+    });
+
+    if (!header.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+      throw new Error("El archivo no es un PNG valido.");
+    }
+
+    await fs.promises.rm(finalPath, { force: true });
+    await fs.promises.rename(temporaryPath, finalPath);
+    temporaryPath = null;
+
+    const input = await addPubInput(finalPath, title);
+    jsonReply(res, 200, { title, ...input });
+  } catch (error) {
+    if (temporaryPath) {
+      await fs.promises.unlink(temporaryPath).catch(() => {});
+    }
+
+    jsonReply(res, 500, { error: error.message });
+  }
+}
+
+async function removePub(req, res) {
+  try {
+    const key = new URL(req.url, `http://${req.headers.host}`).searchParams.get("key") || "";
+    const xml = await getVmixXml();
+    const tag = findVmixInputTag(xml, (item) => xmlAttribute(item, "key") === key);
+    const title = xmlAttribute(tag, "title");
+
+    if (!tag || !title.toUpperCase().startsWith(PUB_TITLE_PREFIX.toUpperCase())) {
+      throw new Error("Solo se pueden borrar publicidades cargadas desde el panel.");
+    }
+
+    await callVmixApi(`/api/?Function=RemoveInput&Input=${encodeURIComponent(key)}`);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await fs.promises.unlink(pubFilePathForTitle(title)).catch((error) => {
+      if (error.code !== "ENOENT") {
+        throw error;
+      }
+    });
+
+    jsonReply(res, 200, { removed: true, title });
+  } catch (error) {
+    jsonReply(res, 500, { error: error.message });
+  }
+}
+
+async function adjustPub(req, res) {
+  try {
+    const key = new URL(req.url, `http://${req.headers.host}`).searchParams.get("key") || "";
+    await applyPubPosition(key, false);
+
+    if (!(await pubPositionIsCorrect(key))) {
+      await applyPubPosition(key, true);
+    }
+
+    jsonReply(res, 200, { positioned: await pubPositionIsCorrect(key) });
+  } catch (error) {
+    jsonReply(res, 500, { error: error.message });
+  }
+}
+
+async function servePubImage(req, res) {
+  try {
+    const title = new URL(req.url, `http://${req.headers.host}`).searchParams.get("title") || "";
+    const image = await fs.promises.readFile(pubFilePathForTitle(title));
+    res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "max-age=3600" });
+    res.end(image);
+  } catch (error) {
+    send(res, 404, "Imagen no encontrada");
+  }
+}
+
+function handlePubRequest(req, res) {
+  const requestPath = new URL(req.url, `http://${req.headers.host}`).pathname;
+
+  if (req.method === "POST" && requestPath === "/publicidades/upload") {
+    uploadPub(req, res);
+  } else if (req.method === "POST" && requestPath === "/publicidades/remove") {
+    removePub(req, res);
+  } else if (req.method === "POST" && requestPath === "/publicidades/adjust") {
+    adjustPub(req, res);
+  } else if (req.method === "GET" && requestPath === "/publicidades/image") {
+    servePubImage(req, res);
+  } else {
+    send(res, 404, "Not found");
+  }
+}
+
 const server = http.createServer((req, res) => {
+  if (req.url.startsWith("/publicidades/")) {
+    handlePubRequest(req, res);
+    return;
+  }
+
   if (req.method === "POST" && req.url === "/amo-viajar/upload") {
     uploadAmoViajar(req, res);
     return;
