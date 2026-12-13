@@ -73,18 +73,7 @@ const UTC_OVERLAYS = [
   { input: "157", label: "Pintureria Tricolor", slot: "4" },
   { input: "153", label: "Sonia Gamero", slot: "4" }
 ];
-const UTC_OVERLAY_GROUPS = [
-  {
-    id: "fiat-171-173",
-    label: "Corcel",
-    slot: "4",
-    inputs: ["171", "177"],
-    labels: {
-      "171": "Fiat",
-      "177": "Financiacion"
-    }
-  }
-];
+const UTC_OVERLAY_GROUPS = [];
 const UTC_OVERLAY_GROUP_STORAGE_KEY = "utcOverlayGroupSelections";
 const ZOCALO_DEFAULTS_VERSION = "utc-2026-06-08-search";
 const DEFAULT_ZOCALOS = {
