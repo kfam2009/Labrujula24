@@ -57,19 +57,22 @@ const RESET_INPUTS = [
   { input: "20", label: "Plano general" }
 ];
 const UTC_OVERLAYS = [
+  { input: "150", label: "BJ30", slot: "4" },
   { input: "161", label: "Campos Hermanos", slot: "4" },
-  { input: "175", label: "Chicken Milanesas", slot: "4" },
+  { input: "172", label: "Chicken Milanesas", slot: "4" },
   { input: "155", label: "DM Group", slot: "4" },
   { input: "164", label: "Gatiperry", slot: "4" },
+  { input: "166", label: "HARD DEALER", slot: "4" },
   { input: "158", label: "Hipertehuelche", slot: "4" },
   { input: "154", label: "INCOB", slot: "4" },
+  { input: "162", label: "Key Mex", slot: "4" },
   { input: "159", label: "La Portuaria", slot: "4" },
   { input: "156", label: "Libreria Mil Hojas", slot: "4" },
   { input: "170", label: "LEX", slot: "4" },
   { input: "160", label: "MGB", slot: "4" },
   { input: "163", label: "Pariz Clothes", slot: "4" },
   { input: "165", label: "Programa Puente BSAS", slot: "4" },
-  { input: "174", label: "Rhein Motor", slot: "4" },
+  { input: "171", label: "Rhein Motor", slot: "4" },
   { input: "157", label: "Pintureria Tricolor", slot: "4" },
   { input: "153", label: "Sonia Gamero", slot: "4" }
 ];
@@ -149,7 +152,8 @@ const DEFAULT_ZOCALOS = {
 const LOGO_INPUT = "141";
 const LOGO_FIELD = "Image1.Source";
 const LOGO_STORAGE_KEY = "selectedLogoPath";
-const BUENA_QUIMICA_LOGO = "input:179";
+const BUENA_QUIMICA_LOGO = "input:179"; // identificador guardado en el navegador
+const BUENA_QUIMICA_INPUT = "174";
 const MODO_SABADO_LOGO_PATH = "\\\\Desktop-al37edb\\fotos\\Logos Programas NO BORRAR\\modo_sabado_logo_logo.png";
 const LOGO_LIST = [
   "\\\\Desktop-al37edb\\fotos\\Logos Programas NO BORRAR\\amo viajar_logo.png",
@@ -434,7 +438,7 @@ function utcOverlayGroupOptionLabel(group, inputNumber) {
 }
 
 function currentLogoInput() {
-  return selectedLogoPath() === BUENA_QUIMICA_LOGO ? "179" : LOGO_INPUT;
+  return selectedLogoPath() === BUENA_QUIMICA_LOGO ? BUENA_QUIMICA_INPUT : LOGO_INPUT;
 }
 
 function activeLogoInput() {
@@ -442,7 +446,7 @@ function activeLogoInput() {
 }
 
 function logoMultiviewLayers() {
-  const logoKeys = new Set([LOGO_INPUT, "179"].map((number) => getInput(number)?.key).filter(Boolean));
+  const logoKeys = new Set([LOGO_INPUT, BUENA_QUIMICA_INPUT].map((number) => getInput(number)?.key).filter(Boolean));
 
   if (!logoKeys.size) {
     return [];
@@ -1915,7 +1919,7 @@ async function selectLogo(logoPath) {
   const nextLogoInput = currentLogoInput();
 
   if (logoPath === BUENA_QUIMICA_LOGO) {
-    if ([LOGO_INPUT, "179"].includes(currentOverlayLogo)) {
+    if ([LOGO_INPUT, BUENA_QUIMICA_INPUT].includes(currentOverlayLogo)) {
       await toggleLogoOverlay("on");
     }
     setLog("Logo seleccionado: Buena Quimica");
@@ -1929,8 +1933,8 @@ async function selectLogo(logoPath) {
     Value: logoPath
   });
 
-  if ([LOGO_INPUT, "179"].includes(currentOverlayLogo)) {
-    if (currentOverlayLogo === "179") {
+  if ([LOGO_INPUT, BUENA_QUIMICA_INPUT].includes(currentOverlayLogo)) {
+    if (currentOverlayLogo === BUENA_QUIMICA_INPUT) {
       await setLogoMultiviewLayers(true);
     }
     await callVmix({ Function: "OverlayInput3Off" });
@@ -1955,7 +1959,7 @@ async function toggleLogoOverlay(action) {
 
   const targetInput = currentLogoInput();
 
-  if (targetInput === "179") {
+  if (targetInput === BUENA_QUIMICA_INPUT) {
     await setLogoMultiviewLayers(false);
     await callVmix({ Function: "OverlayInput3Off" });
     await callVmix({ Function: "OverlayInput3In", Input: targetInput });
